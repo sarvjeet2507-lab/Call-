@@ -85,6 +85,8 @@
     <string name="call_action_end">End Call</string>
     <string name="call_recording_saved">Call recording saved</string>
     <string name="call_recording_permission_needed">Microphone permission is needed to record calls</string>
+    <string name="call_keypad_hide">Hide</string>
+    <string name="call_wallpaper_button">Wallpaper</string>
 
     <!-- Theme Studio -->
     <string name="theme_studio_title">Liquid Glass Studio</string>
@@ -93,6 +95,7 @@
     <string name="theme_mode_light">Light</string>
     <string name="theme_mode_dark">Dark</string>
     <string name="theme_studio_palette">Glass Palette</string>
+    <string name="theme_studio_call_wallpaper">Calling Wallpaper</string>
     <string name="theme_studio_frosted_depth">Glass Frost Depth</string>
     <string name="theme_studio_dtmf_tones">Keypad Tones</string>
 </resources>

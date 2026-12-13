@@ -3,9 +3,11 @@ package com.example.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.data.CallerIdEngine
 import com.example.data.model.BlockedNumberEntity
 import com.example.data.model.CallLogEntity
 import com.example.data.model.CallType
+import com.example.data.model.CallWallpaper
 import com.example.data.model.ContactEntity
 import com.example.data.model.DarkModeOption
 import com.example.data.model.LiquidThemePalette
@@ -251,26 +253,50 @@ class LiquidCallViewModel(
         }
     }
 
-    // iPhone 18 Pro Max Incoming Call + Spam Interception
+    // iPhone 18 Pro Max Incoming Call + Live Caller ID Identification + Spam Interception
     fun simulateIncomingCall() {
         val fav = favorites.value.randomOrNull() ?: contacts.value.firstOrNull()
         val phone = fav?.phoneNumber ?: "(415) 555-0194"
+        val identity = CallerIdEngine.identify(phone, contacts.value, blockedNumbers.value)
         _incomingCall.value = IncomingCallSession(
             phoneNumber = phone,
             contact = fav,
-            subtitle = fav?.phoneLabel ?: "mobile",
-            isSuspectedSpam = false,
-            isFaceTime = false
+            subtitle = fav?.phoneLabel ?: identity.category,
+            isSuspectedSpam = identity.isHighRisk,
+            isFaceTime = false,
+            identity = identity
         )
+    }
+
+    fun previewIncomingCallerId(phoneNumber: String) {
+        val clean = phoneNumber.trim()
+        if (clean.isEmpty()) return
+        _showSpamShield.value = false
+        val matchedContact = findContactByPhone(clean)
+        val identity = CallerIdEngine.identify(clean, contacts.value, blockedNumbers.value)
+        _incomingCall.value = IncomingCallSession(
+            phoneNumber = LiquidCallRepository.formatPhoneNumber(clean),
+            contact = matchedContact,
+            subtitle = matchedContact?.phoneLabel ?: identity.category,
+            isSuspectedSpam = identity.isHighRisk,
+            isFaceTime = false,
+            identity = identity
+        )
+    }
+
+    fun saveIncomingAsContact(phoneNumber: String) {
+        _incomingCall.value = null
+        openAddContact(prefillPhone = phoneNumber)
     }
 
     fun triggerSpamTestIncoming() {
         _showSpamShield.value = false
         val spamNumber = blockedNumbers.value.firstOrNull()?.phoneNumber ?: "(800) 555-0192"
+        val identity = CallerIdEngine.identify(spamNumber, contacts.value, blockedNumbers.value)
         viewModelScope.launch {
             val isBlocked = repository.isNumberBlocked(spamNumber)
             if (isBlocked && themeSettings.value.autoBlockSpam) {
-                repository.blockNumber(spamNumber, "Spam Caller", "Auto-Blocked")
+                repository.blockNumber(spamNumber, identity.displayName, identity.category)
                 repository.logCall(
                     phoneNumber = spamNumber,
                     contact = null,
@@ -278,14 +304,15 @@ class LiquidCallViewModel(
                     durationSeconds = 0,
                     isSpamBlocked = true
                 )
-                showBanner("Spam Shield blocked call from $spamNumber")
+                showBanner("Spam Shield blocked ${identity.displayName} ($spamNumber)")
             } else {
                 _incomingCall.value = IncomingCallSession(
                     phoneNumber = spamNumber,
                     contact = null,
-                    subtitle = "Suspected Spam",
+                    subtitle = identity.category,
                     isSuspectedSpam = true,
-                    isFaceTime = false
+                    isFaceTime = false,
+                    identity = identity
                 )
             }
         }
@@ -521,6 +548,10 @@ class LiquidCallViewModel(
 
     fun setKeypadTones(enabled: Boolean) {
         viewModelScope.launch { repository.setKeypadTones(enabled) }
+    }
+
+    fun selectCallWallpaper(wallpaper: CallWallpaper) {
+        viewModelScope.launch { repository.setCallWallpaper(wallpaper) }
     }
 
     fun findContactByPhone(phoneNumber: String): ContactEntity? {

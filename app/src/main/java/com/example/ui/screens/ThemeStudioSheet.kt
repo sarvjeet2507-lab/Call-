@@ -41,9 +41,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.model.CallWallpaper
 import com.example.data.model.DarkModeOption
 import com.example.data.model.LiquidThemePalette
 import com.example.data.model.UserThemeSettings
+import com.example.ui.components.CallWallpaperCarousel
 import com.example.ui.components.LiquidGlassSurface
 import com.example.ui.components.LiquidSegmentedControl
 import com.example.ui.theme.LocalLiquidColors
@@ -56,6 +58,7 @@ fun ThemeStudioSheet(
     settings: UserThemeSettings,
     onSelectPalette: (LiquidThemePalette) -> Unit,
     onSelectDarkMode: (DarkModeOption) -> Unit,
+    onSelectCallWallpaper: (CallWallpaper) -> Unit,
     onFrostDepthChange: (Float) -> Unit,
     onKeypadTonesToggle: (Boolean) -> Unit,
     onDismiss: () -> Unit
@@ -184,6 +187,33 @@ fun ThemeStudioSheet(
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            // Calling Screen Wallpapers: Default Pure White + 6 Nature, Scape & Ocean
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 4.dp, end = 4.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.theme_studio_call_wallpaper).uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = liquid.textSecondary
+                )
+                Text(
+                    text = settings.callWallpaper.displayName,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = liquid.accent,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            CallWallpaperCarousel(
+                selectedWallpaper = settings.callWallpaper,
+                onSelectWallpaper = onSelectCallWallpaper
+            )
 
             Spacer(modifier = Modifier.height(20.dp))
 

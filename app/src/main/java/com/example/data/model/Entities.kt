@@ -28,6 +28,19 @@ enum class DarkModeOption(val label: String) {
     DARK("Dark")
 }
 
+enum class CallWallpaper(
+    val displayName: String,
+    val category: String
+) {
+    PURE_WHITE("Pure White", "Default"),
+    FOREST_MIST("Misty Forest", "Nature"),
+    MEADOW_BLOOM("Dewy Meadow", "Nature"),
+    ALPINE_PEAKS("Alpine Dawn", "Scape"),
+    DESERT_DUNES("Golden Dunes", "Scape"),
+    TURQUOISE_TIDE("Turquoise Tide", "Ocean"),
+    TWILIGHT_WAVES("Twilight Ocean", "Ocean")
+}
+
 @Entity(tableName = "contacts")
 data class ContactEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -122,5 +135,6 @@ data class UserThemeSettings(
     val darkMode: DarkModeOption = DarkModeOption.LIGHT,
     val frostDepth: Float = 0.76f,
     val keypadTonesEnabled: Boolean = true,
-    val autoBlockSpam: Boolean = true
+    val autoBlockSpam: Boolean = true,
+    val callWallpaper: CallWallpaper = CallWallpaper.PURE_WHITE
 )

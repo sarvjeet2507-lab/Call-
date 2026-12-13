@@ -4,6 +4,7 @@ import com.example.data.local.AppDatabase
 import com.example.data.local.SeedData
 import com.example.data.model.CallLogEntity
 import com.example.data.model.CallType
+import com.example.data.model.CallWallpaper
 import com.example.data.model.ContactEntity
 import com.example.data.model.ConversationThread
 import com.example.data.model.DarkModeOption
@@ -224,6 +225,7 @@ class LiquidCallRepository(
     suspend fun setFrostDepth(depth: Float) = themePreferences.setFrostDepth(depth)
     suspend fun setKeypadTones(enabled: Boolean) = themePreferences.setKeypadTones(enabled)
     suspend fun setAutoBlockSpam(enabled: Boolean) = themePreferences.setAutoBlockSpam(enabled)
+    suspend fun setCallWallpaper(wallpaper: CallWallpaper) = themePreferences.setCallWallpaper(wallpaper)
 
     companion object {
         fun normalizePhone(input: String): String {

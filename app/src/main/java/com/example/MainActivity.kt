@@ -261,7 +261,7 @@ private fun LiquidCallApp(viewModel: LiquidCallViewModel) {
                 }
             }
 
-            // Full-Screen Active Call Overlay (Hold, FaceTime, Call Recording)
+            // Full-Screen Active Call Overlay (Hold, FaceTime, Call Recording, Wallpapers)
             AnimatedVisibility(
                 visible = activeCall != null,
                 enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(tween(260)),
@@ -270,6 +270,8 @@ private fun LiquidCallApp(viewModel: LiquidCallViewModel) {
                 activeCall?.let { session ->
                     ActiveCallOverlay(
                         session = session,
+                        callWallpaper = themeSettings.callWallpaper,
+                        onSelectCallWallpaper = viewModel::selectCallWallpaper,
                         onToggleMute = viewModel::toggleCallMute,
                         onToggleSpeaker = viewModel::toggleCallSpeaker,
                         onToggleHold = viewModel::toggleCallHold,
@@ -290,11 +292,13 @@ private fun LiquidCallApp(viewModel: LiquidCallViewModel) {
                 incomingCall?.let { incoming ->
                     IncomingCallOverlay(
                         session = incoming,
+                        callWallpaper = themeSettings.callWallpaper,
                         onAcceptAudio = { viewModel.acceptIncomingCall(asFaceTime = false) },
                         onAcceptFaceTime = { viewModel.acceptIncomingCall(asFaceTime = true) },
                         onDecline = viewModel::declineIncomingCall,
                         onQuickReplyDecline = viewModel::quickReplyDeclineIncoming,
-                        onBlockSpam = viewModel::blockIncomingSpam
+                        onBlockSpam = viewModel::blockIncomingSpam,
+                        onSaveIdentifiedContact = viewModel::saveIncomingAsContact
                     )
                 }
             }
@@ -332,14 +336,16 @@ private fun LiquidCallApp(viewModel: LiquidCallViewModel) {
                 )
             }
 
-            // Spam Call Shield Sheet
+            // Caller ID & Spam Call Shield Sheet
             if (showSpamShield) {
                 SpamShieldSheet(
+                    contacts = contacts,
                     blockedNumbers = blockedNumbers,
                     autoBlockSpam = themeSettings.autoBlockSpam,
                     onToggleAutoBlock = viewModel::setAutoBlockSpam,
                     onBlockNumber = viewModel::blockNumber,
                     onUnblockNumber = viewModel::unblockNumber,
+                    onPreviewIncomingCallerId = viewModel::previewIncomingCallerId,
                     onTestSpamIncoming = viewModel::triggerSpamTestIncoming,
                     onDismiss = viewModel::dismissSpamShield
                 )
@@ -351,6 +357,7 @@ private fun LiquidCallApp(viewModel: LiquidCallViewModel) {
                     settings = themeSettings,
                     onSelectPalette = viewModel::selectPalette,
                     onSelectDarkMode = viewModel::selectDarkMode,
+                    onSelectCallWallpaper = viewModel::selectCallWallpaper,
                     onFrostDepthChange = viewModel::setFrostDepth,
                     onKeypadTonesToggle = viewModel::setKeypadTones,
                     onDismiss = viewModel::dismissThemeStudio

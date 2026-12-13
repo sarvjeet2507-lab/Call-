@@ -54,6 +54,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -63,7 +64,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.CallerIdentity
+import com.example.data.CallerTrustLevel
+import com.example.data.model.CallWallpaper
 import com.example.data.model.ContactEntity
+import com.example.ui.components.CallWallpaperBackdrop
 import com.example.ui.components.ContactAvatar
 import com.example.ui.components.LiquidGlassSurface
 import com.example.ui.components.LiquidIcons
@@ -78,30 +83,39 @@ data class IncomingCallSession(
     val contact: ContactEntity?,
     val subtitle: String = "mobile",
     val isSuspectedSpam: Boolean = false,
-    val isFaceTime: Boolean = false
+    val isFaceTime: Boolean = false,
+    val identity: CallerIdentity? = null
 )
 
 /**
  * Flagship iPhone 18 Pro Max Liquid Glass Incoming Call Screen:
  * - Expanding Dynamic Island live audio waveform capsule
- * - Full-bleed Contact Poster display typography & organic liquid-aurora portrait backdrop
- * - Quick Reply, Remind Me, and Instant Spam Block liquid glass pills
+ * - Full-bleed default Pure White OR 6 Nature/Scape/Ocean calling wallpapers
+ * - Quick Reply, Instant Spam Block & FaceTime pills
  * - Interactive Liquid Glass Slide-to-Answer bar PLUS Decline & Accept orbs
+ * - 100% background touch blocking so nothing behind the call screen can be tapped
  */
 @Composable
 fun IncomingCallOverlay(
     session: IncomingCallSession,
+    callWallpaper: CallWallpaper,
     onAcceptAudio: () -> Unit,
     onAcceptFaceTime: () -> Unit,
     onDecline: () -> Unit,
     onQuickReplyDecline: (String) -> Unit,
     onBlockSpam: () -> Unit,
+    onSaveIdentifiedContact: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
     var showQuickReplies by remember { mutableStateOf(false) }
 
-    BackHandler(onBack = onDecline)
+    // Block accidental back gesture while incoming call screen is active
+    BackHandler {
+        if (showQuickReplies) {
+            showQuickReplies = false
+        }
+    }
 
     val infinite = rememberInfiniteTransition(label = "incoming_pro_max")
     val auroraPhase by infinite.animateFloat(
@@ -132,48 +146,77 @@ fun IncomingCallOverlay(
         label = "ring_pulse"
     )
 
-    val callerName = session.contact?.displayName ?: session.phoneNumber
+    val identity = session.identity
+    val isHighRisk = session.isSuspectedSpam || (identity?.isHighRisk == true)
+    val callerName = session.contact?.displayName
+        ?: identity?.displayName?.takeIf { it.isNotBlank() }
+        ?: session.phoneNumber
     val initials = session.contact?.initials ?: callerName.firstOrNull()?.uppercase() ?: "!"
-    val colorIndex = session.contact?.avatarColorIndex ?: if (session.isSuspectedSpam) 2 else 0
+    val colorIndex = session.contact?.avatarColorIndex ?: if (isHighRisk) 2 else 0
 
-    val backdropGradient = if (session.isSuspectedSpam) {
-        listOf(Color(0xFF28090F), Color(0xFF4A101B), Color(0xFF140508))
-    } else {
-        listOf(Color(0xFF071627), Color(0xFF0E2C49), Color(0xFF050E19))
-    }
+    val isLightWallpaper = callWallpaper == CallWallpaper.PURE_WHITE && !isHighRisk
+    val primaryTextColor = if (isLightWallpaper) Color(0xFF0A1628) else Color.White
+    val secondaryTextColor = if (isLightWallpaper) Color(0xFF475569) else Color.White.copy(alpha = 0.78f)
 
+    // Root Box consumes all unconsumed pointer events in PointerEventPass.Main so background cannot be touched
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(backdropGradient))
-            .statusBarsPadding()
-            .navigationBarsPadding(),
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Main)
+                        event.changes.forEach { it.consume() }
+                    }
+                }
+            },
         contentAlignment = Alignment.Center
     ) {
-        // Full-bleed liquid glass portrait aurora behind Contact Poster
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val c1 = Offset(w * (0.28f + 0.14f * cos(auroraPhase)), h * (0.30f + 0.08f * sin(auroraPhase)))
-            val c2 = Offset(w * (0.76f + 0.12f * sin(auroraPhase)), h * (0.58f + 0.08f * cos(auroraPhase)))
-            val orb1 = if (session.isSuspectedSpam) Color(0xFFFF453A).copy(alpha = 0.34f) else Color(0xFF38BDF8).copy(alpha = 0.34f)
-            val orb2 = if (session.isSuspectedSpam) Color(0xFFF97316).copy(alpha = 0.28f) else Color(0xFF34D399).copy(alpha = 0.28f)
-            drawCircle(
-                brush = Brush.radialGradient(listOf(orb1, Color.Transparent), center = c1, radius = w * 0.78f),
-                radius = w * 0.78f,
-                center = c1
+        // Edge-to-Edge Wallpaper Backdrop
+        if (isHighRisk) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color(0xFF28090F), Color(0xFF4A101B), Color(0xFF140508))
+                        )
+                    )
             )
-            drawCircle(
-                brush = Brush.radialGradient(listOf(orb2, Color.Transparent), center = c2, radius = w * 0.70f),
-                radius = w * 0.70f,
-                center = c2
-            )
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
+                val c1 = Offset(w * (0.28f + 0.14f * cos(auroraPhase)), h * (0.30f + 0.08f * sin(auroraPhase)))
+                val c2 = Offset(w * (0.76f + 0.12f * sin(auroraPhase)), h * (0.58f + 0.08f * cos(auroraPhase)))
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(Color(0xFFFF453A).copy(alpha = 0.34f), Color.Transparent),
+                        center = c1,
+                        radius = w * 0.78f
+                    ),
+                    radius = w * 0.78f,
+                    center = c1
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(Color(0xFFF97316).copy(alpha = 0.28f), Color.Transparent),
+                        center = c2,
+                        radius = w * 0.70f
+                    ),
+                    radius = w * 0.70f,
+                    center = c2
+                )
+            }
+        } else {
+            CallWallpaperBackdrop(wallpaper = callWallpaper)
         }
 
         Column(
             modifier = Modifier
                 .widthIn(max = 440.dp)
                 .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
                 .padding(horizontal = 24.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
@@ -183,13 +226,13 @@ fun IncomingCallOverlay(
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(24.dp))
-                        .background(Color.Black.copy(alpha = 0.84f))
+                        .background(Color.Black.copy(alpha = 0.88f))
                         .border(
                             width = 1.dp,
-                            color = if (session.isSuspectedSpam) {
+                            color = if (isHighRisk) {
                                 Color(0xFFFF453A).copy(alpha = 0.75f)
                             } else {
-                                Color.White.copy(alpha = 0.22f)
+                                Color.White.copy(alpha = 0.24f)
                             },
                             shape = RoundedCornerShape(24.dp)
                         )
@@ -201,19 +244,25 @@ fun IncomingCallOverlay(
                         modifier = Modifier
                             .size(9.dp)
                             .clip(CircleShape)
-                            .background(if (session.isSuspectedSpam) Color(0xFFFF453A) else Color(0xFF30D158))
+                            .background(
+                                when {
+                                    isHighRisk -> Color(0xFFFF453A)
+                                    identity?.trustLevel == CallerTrustLevel.VERIFIED_BUSINESS -> Color(0xFF38BDF8)
+                                    else -> Color(0xFF30D158)
+                                }
+                            )
                     )
                     Text(
                         text = when {
-                            session.isSuspectedSpam -> "Spam Shield Warning"
+                            isHighRisk -> "Caller ID • Spam Risk"
                             session.isFaceTime -> "FaceTime Video"
+                            identity != null -> "Caller ID • ${identity.trustLevel.badgeLabel}"
                             else -> "Incoming HD Call"
                         },
                         style = MaterialTheme.typography.labelMedium,
                         color = Color.White,
                         fontWeight = FontWeight.SemiBold
                     )
-                    // Dynamic Island animated audio waveform
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -226,54 +275,70 @@ fun IncomingCallOverlay(
                                     .height(barH.dp)
                                     .clip(RoundedCornerShape(2.dp))
                                     .background(
-                                        if (session.isSuspectedSpam) Color(0xFFFF6961) else Color(0xFF30D158)
+                                        if (isHighRisk) Color(0xFFFF6961) else Color(0xFF30D158)
                                     )
                             )
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(26.dp))
+                Spacer(modifier = Modifier.height(18.dp))
 
                 // Massive iPhone 18 Pro Max Contact Poster Typography
                 Text(
-                    text = if (session.isSuspectedSpam) "SUSPECTED SPAM" else session.subtitle.uppercase(),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (session.isSuspectedSpam) Color(0xFFFF8A80) else Color.White.copy(alpha = 0.76f),
-                    letterSpacing = 2.sp
+                    text = when {
+                        isHighRisk -> "SUSPECTED SPAM"
+                        identity != null -> "${identity.category.uppercase()} • ${identity.region.uppercase()}"
+                        else -> session.subtitle.uppercase()
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (isHighRisk) Color(0xFFFF8A80) else secondaryTextColor,
+                    letterSpacing = 1.6.sp,
+                    textAlign = TextAlign.Center
                 )
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(5.dp))
                 Text(
                     text = callerName,
                     fontFamily = PlusJakartaSans,
-                    fontSize = 40.sp,
-                    lineHeight = 44.sp,
+                    fontSize = 36.sp,
+                    lineHeight = 40.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = primaryTextColor,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.testTag("incoming_caller_name")
                 )
-                if (session.contact != null) {
-                    Spacer(modifier = Modifier.height(4.dp))
+                if (callerName != session.phoneNumber) {
+                    Spacer(modifier = Modifier.height(3.dp))
                     Text(
                         text = session.phoneNumber,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.72f)
+                        color = secondaryTextColor
                     )
                 }
 
-                Spacer(modifier = Modifier.height(26.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 // Luminous Floating Contact Poster Avatar Orb
                 Box(
-                    modifier = Modifier.size(132.dp),
+                    modifier = Modifier.size(112.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     ContactAvatar(
                         initials = initials,
                         colorIndex = colorIndex,
                         photoUri = session.contact?.photoUri,
-                        size = 120.dp
+                        size = 104.dp
+                    )
+                }
+
+                // Live Caller ID Identify Card
+                if (identity != null) {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    IncomingCallerIdCard(
+                        identity = identity,
+                        isLightSurface = isLightWallpaper,
+                        canSaveContact = session.contact == null && !isHighRisk,
+                        onSaveContact = { onSaveIdentifiedContact(session.phoneNumber) }
                     )
                 }
             }
@@ -293,7 +358,7 @@ fun IncomingCallOverlay(
                             .fillMaxWidth()
                             .padding(bottom = 14.dp),
                         shape = RoundedCornerShape(24.dp),
-                        tintOverride = Color.White.copy(alpha = 0.14f)
+                        tintOverride = if (isLightWallpaper) Color(0xFFF1F5F9).copy(alpha = 0.94f) else Color.White.copy(alpha = 0.16f)
                     ) {
                         Column(
                             modifier = Modifier.padding(10.dp),
@@ -308,14 +373,17 @@ fun IncomingCallOverlay(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(16.dp))
-                                        .background(Color.White.copy(alpha = 0.12f))
+                                        .background(
+                                            if (isLightWallpaper) Color.White.copy(alpha = 0.90f)
+                                            else Color.White.copy(alpha = 0.14f)
+                                        )
                                         .clickable { onQuickReplyDecline(reply) }
                                         .padding(horizontal = 14.dp, vertical = 10.dp)
                                 ) {
                                     Text(
                                         text = reply,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = Color.White
+                                        color = primaryTextColor
                                     )
                                 }
                             }
@@ -333,13 +401,15 @@ fun IncomingCallOverlay(
                     IncomingQuickPill(
                         icon = LiquidIcons.Messages,
                         label = "Message",
+                        isLightSurface = isLightWallpaper,
                         onClick = { showQuickReplies = !showQuickReplies },
                         testTagName = "incoming_quick_reply_btn"
                     )
                     IncomingQuickPill(
                         icon = LiquidIcons.SpamShield,
                         label = "Block Spam",
-                        tint = Color(0xFFFF6961),
+                        isLightSurface = isLightWallpaper,
+                        tint = Color(0xFFFF453A),
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onBlockSpam()
@@ -349,7 +419,8 @@ fun IncomingCallOverlay(
                     IncomingQuickPill(
                         icon = LiquidIcons.Video,
                         label = "FaceTime",
-                        tint = Color(0xFF30D158),
+                        isLightSurface = isLightWallpaper,
+                        tint = Color(0xFF22C55E),
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onAcceptFaceTime()
@@ -361,6 +432,7 @@ fun IncomingCallOverlay(
                 // Interactive Liquid Glass Slide-to-Answer Capsule
                 LiquidSlideToAnswerBar(
                     shimmerFraction = shimmerX,
+                    isLightSurface = isLightWallpaper,
                     onAnswered = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         if (session.isFaceTime) onAcceptFaceTime() else onAcceptAudio()
@@ -403,7 +475,7 @@ fun IncomingCallOverlay(
                         Text(
                             text = "Decline",
                             style = MaterialTheme.typography.labelLarge,
-                            color = Color.White.copy(alpha = 0.88f)
+                            color = primaryTextColor.copy(alpha = 0.90f)
                         )
                     }
 
@@ -437,7 +509,7 @@ fun IncomingCallOverlay(
                         Text(
                             text = "Accept",
                             style = MaterialTheme.typography.labelLarge,
-                            color = Color.White.copy(alpha = 0.92f),
+                            color = primaryTextColor,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -448,13 +520,128 @@ fun IncomingCallOverlay(
 }
 
 @Composable
+private fun IncomingCallerIdCard(
+    identity: CallerIdentity,
+    isLightSurface: Boolean,
+    canSaveContact: Boolean,
+    onSaveContact: () -> Unit
+) {
+    val badgeColor = when (identity.trustLevel) {
+        CallerTrustLevel.VERIFIED_CONTACT -> Color(0xFF22C55E)
+        CallerTrustLevel.VERIFIED_BUSINESS -> Color(0xFF0EA5E9)
+        CallerTrustLevel.UNKNOWN -> if (isLightSurface) Color(0xFF64748B) else Color(0xFFCBD5E1)
+        CallerTrustLevel.SUSPECTED_SPAM,
+        CallerTrustLevel.BLOCKED_SPAM -> Color(0xFFFF453A)
+    }
+    val cardBg = if (isLightSurface) {
+        Color(0xFFF1F5F9).copy(alpha = 0.94f)
+    } else {
+        Color(0xFF071322).copy(alpha = 0.56f)
+    }
+    val cardBorder = if (identity.isHighRisk) {
+        Color(0xFFFF453A).copy(alpha = 0.65f)
+    } else if (isLightSurface) {
+        Color(0xFFCBD5E1).copy(alpha = 0.90f)
+    } else {
+        Color.White.copy(alpha = 0.30f)
+    }
+    val primaryText = if (isLightSurface) Color(0xFF0A1628) else Color.White
+    val secondaryText = if (isLightSurface) Color(0xFF475569) else Color.White.copy(alpha = 0.80f)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(cardBg)
+            .border(1.dp, cardBorder, RoundedCornerShape(22.dp))
+            .padding(horizontal = 14.dp, vertical = 11.dp)
+            .testTag("incoming_caller_id_card")
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(badgeColor)
+                )
+                Text(
+                    text = identity.trustLevel.badgeLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = badgeColor,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            if (identity.spamRiskScore >= 40) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFFFF453A).copy(alpha = 0.22f))
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = "${identity.spamRiskScore}% Risk",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFFFF6961),
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            } else if (canSaveContact) {
+                Text(
+                    text = "Save Caller",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color(0xFF0EA5E9),
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(onClick = onSaveContact)
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                        .testTag("incoming_save_caller_btn")
+                )
+            } else {
+                Text(
+                    text = identity.lineType,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = secondaryText
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "${identity.region} • ${identity.lineType}",
+            style = MaterialTheme.typography.bodySmall,
+            color = primaryText,
+            fontWeight = FontWeight.Medium
+        )
+        Text(
+            text = identity.summary,
+            style = MaterialTheme.typography.labelSmall,
+            color = secondaryText
+        )
+    }
+}
+
+@Composable
 private fun IncomingQuickPill(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
+    isLightSurface: Boolean,
     onClick: () -> Unit,
     testTagName: String,
-    tint: Color = Color.White
+    tint: Color? = null
 ) {
+    val resolvedTint = tint ?: if (isLightSurface) Color(0xFF0A1628) else Color.White
+    val bgColor = if (isLightSurface) Color(0xFFF1F5F9).copy(alpha = 0.92f) else Color.White.copy(alpha = 0.16f)
+    val borderColor = if (isLightSurface) Color(0xFFCBD5E1).copy(alpha = 0.90f) else Color.White.copy(alpha = 0.34f)
+    val labelColor = if (isLightSurface) Color(0xFF334155) else Color.White.copy(alpha = 0.90f)
+
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
@@ -467,14 +654,14 @@ private fun IncomingQuickPill(
             modifier = Modifier
                 .size(48.dp)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.14f))
-                .border(1.dp, Color.White.copy(alpha = 0.34f), CircleShape),
+                .background(bgColor)
+                .border(1.dp, borderColor, CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = label,
-                tint = tint,
+                tint = resolvedTint,
                 modifier = Modifier.size(21.dp)
             )
         }
@@ -482,7 +669,7 @@ private fun IncomingQuickPill(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = Color.White.copy(alpha = 0.88f)
+            color = labelColor
         )
     }
 }
@@ -490,6 +677,7 @@ private fun IncomingQuickPill(
 @Composable
 private fun LiquidSlideToAnswerBar(
     shimmerFraction: Float,
+    isLightSurface: Boolean,
     onAnswered: () -> Unit
 ) {
     val density = LocalDensity.current
@@ -503,21 +691,31 @@ private fun LiquidSlideToAnswerBar(
         label = "slide_thumb"
     )
 
+    val trackBg = if (isLightSurface) Color(0xFFF1F5F9).copy(alpha = 0.92f) else Color.White.copy(alpha = 0.18f)
+    val trackBorder = if (isLightSurface) {
+        Brush.linearGradient(
+            listOf(Color(0xFFCBD5E1), Color(0xFFE2E8F0), Color(0xFF30D158).copy(alpha = 0.55f))
+        )
+    } else {
+        Brush.linearGradient(
+            listOf(
+                Color.White.copy(alpha = 0.55f),
+                Color.White.copy(alpha = 0.18f),
+                Color(0xFF30D158).copy(alpha = 0.45f)
+            )
+        )
+    }
+    val textBase = if (isLightSurface) Color(0xFF1E293B) else Color.White
+
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .height(68.dp)
             .clip(RoundedCornerShape(34.dp))
-            .background(Color.White.copy(alpha = 0.16f))
+            .background(trackBg)
             .border(
                 width = 1.2.dp,
-                brush = Brush.linearGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.55f),
-                        Color.White.copy(alpha = 0.18f),
-                        Color(0xFF30D158).copy(alpha = 0.45f)
-                    )
-                ),
+                brush = trackBorder,
                 shape = RoundedCornerShape(34.dp)
             )
             .padding(5.dp)
@@ -529,7 +727,7 @@ private fun LiquidSlideToAnswerBar(
         Text(
             text = "slide to answer",
             style = MaterialTheme.typography.titleMedium,
-            color = Color.White.copy(alpha = ((1f - progress * 1.4f) * (0.55f + 0.45f * shimmerFraction)).coerceIn(0f, 1f)),
+            color = textBase.copy(alpha = ((1f - progress * 1.4f) * (0.55f + 0.45f * shimmerFraction)).coerceIn(0f, 1f)),
             letterSpacing = 0.6.sp,
             modifier = Modifier.align(Alignment.Center)
         )

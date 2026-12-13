@@ -51,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.CallerIdEngine
 import com.example.data.model.BlockedNumberEntity
 import com.example.data.model.CallLogEntity
 import com.example.data.model.CallType
@@ -290,10 +291,18 @@ fun RecentsScreen(
                                     val matchedContact = contactsByPhone[normPhone]
                                     val isBlocked = call.isSpamBlocked || blockedSet.contains(normPhone)
                                     val isPlayingThis = playingCallId == call.id
+                                    val callerIdentity = remember(call.phoneNumber, matchedContact, isBlocked) {
+                                        if (matchedContact == null) {
+                                            CallerIdEngine.identify(call.phoneNumber, contacts, blockedNumbers)
+                                        } else {
+                                            null
+                                        }
+                                    }
 
                                     RecentCallRow(
                                         call = call,
                                         contact = matchedContact,
+                                        identifiedSubtitle = callerIdentity?.let { "${it.trustLevel.badgeLabel} • ${it.region}" },
                                         isBlocked = isBlocked,
                                         isPlayingRecording = isPlayingThis,
                                         onCallClick = {
@@ -340,6 +349,7 @@ fun RecentsScreen(
 private fun RecentCallRow(
     call: CallLogEntity,
     contact: ContactEntity?,
+    identifiedSubtitle: String?,
     isBlocked: Boolean,
     isPlayingRecording: Boolean,
     onCallClick: () -> Unit,
@@ -370,6 +380,10 @@ private fun RecentCallRow(
     val subtitle = buildString {
         if (isBlocked) {
             append("Blocked Spam")
+        } else if (identifiedSubtitle != null && contact == null) {
+            append(identifiedSubtitle)
+            if (durationStr.isNotEmpty()) append(" • $durationStr")
+            else if (isMissed) append(" • Missed")
         } else {
             append(call.phoneLabel.ifBlank { "Mobile" })
             if (call.type == CallType.VIDEO) append(" • FaceTime")

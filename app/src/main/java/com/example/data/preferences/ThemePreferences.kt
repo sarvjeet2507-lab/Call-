@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.data.model.CallWallpaper
 import com.example.data.model.DarkModeOption
 import com.example.data.model.LiquidThemePalette
 import com.example.data.model.UserThemeSettings
@@ -25,6 +26,7 @@ class ThemePreferences(private val context: Context) {
         val FROST_DEPTH = floatPreferencesKey("frost_depth")
         val KEYPAD_TONES = booleanPreferencesKey("keypad_tones")
         val AUTO_BLOCK_SPAM = booleanPreferencesKey("auto_block_spam")
+        val CALL_WALLPAPER = stringPreferencesKey("call_wallpaper")
         val HAS_SEEDED = booleanPreferencesKey("has_seeded_v2")
     }
 
@@ -38,12 +40,16 @@ class ThemePreferences(private val context: Context) {
         val frost = (prefs[Keys.FROST_DEPTH] ?: 0.76f).coerceIn(0.30f, 1.0f)
         val tones = prefs[Keys.KEYPAD_TONES] ?: true
         val autoBlockSpam = prefs[Keys.AUTO_BLOCK_SPAM] ?: true
+        val callWallpaper = prefs[Keys.CALL_WALLPAPER]
+            ?.let { runCatching { CallWallpaper.valueOf(it) }.getOrNull() }
+            ?: CallWallpaper.PURE_WHITE
         UserThemeSettings(
             palette = palette,
             darkMode = darkMode,
             frostDepth = frost,
             keypadTonesEnabled = tones,
-            autoBlockSpam = autoBlockSpam
+            autoBlockSpam = autoBlockSpam,
+            callWallpaper = callWallpaper
         )
     }
 
@@ -65,6 +71,10 @@ class ThemePreferences(private val context: Context) {
 
     suspend fun setAutoBlockSpam(enabled: Boolean) {
         context.dataStore.edit { it[Keys.AUTO_BLOCK_SPAM] = enabled }
+    }
+
+    suspend fun setCallWallpaper(wallpaper: CallWallpaper) {
+        context.dataStore.edit { it[Keys.CALL_WALLPAPER] = wallpaper.name }
     }
 
     suspend fun hasSeeded(): Boolean {
